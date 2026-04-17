@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>CareGuide | MediNexus Patient Companion</title>
+  <link rel="stylesheet" href="css/style.css"/>
+  <style>
+    .companion-wrap { padding: 1.5rem; padding-top: calc(var(--nav-h) + 1.5rem); }
+    .companion-grid { display: grid; grid-template-columns: 1fr 320px; gap: 1.5rem; }
+    .chat-card {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: 14px; overflow: hidden;
+      display: flex; flex-direction: column;
+      height: calc(100vh - 160px);
+    }
+    .chat-top {
+      padding: 1rem 1.25rem; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; gap: 1rem;
+    }
+    .ai-avatar {
+      width: 44px; height: 44px; border-radius: 12px;
+      background: linear-gradient(135deg, var(--purple), var(--primary));
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.3rem; flex-shrink: 0;
+      box-shadow: 0 0 20px var(--purple-g);
+    }
+    .ai-name { font-weight: 700; font-size: 0.95rem; }
+    .ai-desc { font-size: 0.72rem; color: var(--muted); }
+    .ai-badge {
+      margin-left: auto; display: flex; align-items: center; gap: 0.5rem;
+    }
+    .gpt-pill {
+      padding: 3px 10px; border-radius: 50px;
+      background: rgba(16,185,129,0.12); border: 1px solid rgba(16,185,129,0.3);
+      font-size: 0.68rem; font-weight: 700; color: var(--green);
+      font-family: var(--mono); letter-spacing: 1px;
+    }
+    .cur-lang {
+      padding: 3px 10px; border-radius: 50px;
+      background: var(--purple-g); border: 1px solid rgba(139,92,246,0.3);
+      font-size: 0.68rem; color: var(--purple); font-weight: 600;
+    }
+    .lang-strip {
+      display: flex; gap: 0.35rem; padding: 0.6rem 1.25rem;
+      border-bottom: 1px solid var(--border);
+      background: rgba(255,255,255,0.02); align-items: center;
+    }
+    .lang-label { font-size: 0.7rem; color: var(--muted); margin-right: 0.25rem; }
+    .lang-btn {
+      padding: 0.3rem 0.85rem; border-radius: 6px;
+      border: 1px solid var(--border); background: none;
+      font-family: 'Space Grotesk', sans-serif; font-size: 0.75rem;
+      font-weight: 600; cursor: pointer; color: var(--muted);
+      transition: all 0.2s;
+    }
+    .lang-btn.active, .lang-btn:hover {
+      background: var(--purple-g); color: var(--purple);
+      border-color: rgba(139,92,246,0.4);
+    }
+    .chat-msgs {
+      flex: 1; overflow-y: auto; padding: 1.25rem;
+      display: flex; flex-direction: column; gap: 1rem;
+    }
+    .msg { animation: bubbleIn 0.3s ease; }
+    @keyframes bubbleIn { from { opacity:0; transform:scale(0.95); } to { opacity:1; transform:scale(1); } }
+    .msg-user { display: flex; justify-content: flex-end; }
+    .msg-ai { display: flex; align-items: flex-start; gap: 0.65rem; }
+    .msg-avatar-sm {
+      width: 28px; height: 28px; border-radius: 8px;
+      background: linear-gradient(135deg, var(--purple), var(--primary));
+      display: flex; align-items: center; justify-content: center;
+      font-size: 0.8rem; flex-shrink: 0;
+    }
+    .bubble {
+      padding: 0.85rem 1.1rem; border-radius: 14px;
+      font-size: 0.88rem; line-height: 1.55; max-width: 82%;
+    }
+    .bubble-u {
+      background: linear-gradient(135deg, var(--primary), var(--purple));
+      color: white; border-radius: 14px 14px 4px 14px;
+    }
+    .bubble-a {
+      background: rgba(255,255,255,0.05);
+      border: 1px solid var(--border); color: var(--text);
+      border-radius: 14px 14px 14px 4px;
+    }
+    .bubble-a .al {
+      font-size: 0.62rem; color: var(--purple); font-weight: 700;
+      letter-spacing: 1.5px; text-transform: uppercase; margin-bottom: 0.4rem;
+      display: flex; align-items: center; gap: 0.4rem;
+    }
+    .bubble-a .al .model-tag {
+      background: rgba(16,185,129,0.15); color: var(--green);
+      border-radius: 4px; padding: 1px 5px; font-size: 0.58rem;
+    }
+    .msg-time {
+      font-size: 0.62rem; color: rgba(226,232,240,0.25);
+      margin-top: 4px; text-align: right;
+    }
+    .bubble-error {
+      background: rgba(239,68,68,0.07); border-color: rgba(239,68,68,0.3);
+    }
+    /* Typing indicator */
+    .typing-ind { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0; }
+    .typing-dots { display: flex; gap: 3px; }
+    .td {
+      width: 6px; height: 6px; border-radius: 50%;
+      background: var(--purple);
+      animation: tdPop 1.2s ease-in-out infinite;
+    }
+    .td:nth-child(2) { animation-delay: 0.2s; }
+    .td:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes tdPop { 0%,80%,100%{transform:scale(0.6);opacity:0.4;} 40%{transform:scale(1.2);opacity:1;} }
+    /* Quick buttons */
+    .quick-btns {
+      display: flex; flex-wrap: wrap; gap: 0.4rem;
+      padding: 0.6rem 1.25rem; border-top: 1px solid var(--border);
+      background: rgba(255,255,255,0.02);
+    }
+    .quick-btn {
+      padding: 0.35rem 0.85rem; border-radius: 50px;
+      border: 1px solid var(--border); background: none;
+      color: var(--muted); font-family: 'Space Grotesk', sans-serif;
+      font-size: 0.73rem; cursor: pointer; transition: all 0.2s;
+    }
+    .quick-btn:hover {
+      background: var(--primary-g); color: var(--primary);
+      border-color: rgba(14,165,233,0.4);
+    }
+    /* Input area */
+    .chat-bottom {
+      padding: 1rem; border-top: 1px solid var(--border);
+      display: flex; gap: 0.75rem; align-items: flex-end;
+    }
+    .chat-inp {
+      flex: 1; background: rgba(255,255,255,0.05);
+      border: 1px solid var(--border); border-radius: 10px;
+      padding: 0.75rem 1rem; color: var(--text);
+      font-family: 'Space Grotesk', sans-serif; font-size: 0.88rem;
+      outline: none; transition: border 0.2s;
+      resize: none; min-height: 44px; max-height: 100px;
+    }
+    .chat-inp:focus { border-color: var(--purple); }
+    .chat-inp:disabled { opacity: 0.5; cursor: not-allowed; }
+    .send-btn {
+      width: 44px; height: 44px; border-radius: 10px;
+      background: linear-gradient(135deg, var(--purple), var(--primary));
+      border: none; cursor: pointer; font-size: 1.1rem;
+      display: flex; align-items: center; justify-content: center;
+      transition: all 0.2s; color: white; flex-shrink: 0;
+    }
+    .send-btn:hover:not(:disabled) { transform: scale(1.08); }
+    .send-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    /* Right column */
+    .right-col { display: flex; flex-direction: column; gap: 1rem; }
+    .info-card {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: 14px; overflow: hidden;
+    }
+    .info-header {
+      padding: 0.85rem 1.1rem; border-bottom: 1px solid var(--border);
+      font-size: 0.78rem; font-weight: 600; letter-spacing: 2px;
+      text-transform: uppercase; color: var(--muted);
+    }
+    .info-body { padding: 1rem; }
+    .wayfinding-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+    .wf-item {
+      background: rgba(255,255,255,0.03); border: 1px solid var(--border);
+      border-radius: 8px; padding: 0.75rem; text-align: center;
+      cursor: pointer; transition: all 0.2s;
+    }
+    .wf-item:hover { border-color: var(--primary); background: var(--primary-g); }
+    .wf-icon { font-size: 1.3rem; margin-bottom: 0.35rem; }
+    .wf-name { font-size: 0.72rem; font-weight: 600; }
+    .wf-floor { font-size: 0.62rem; color: var(--muted); }
+    .appt-list { display: flex; flex-direction: column; gap: 0.5rem; }
+    .appt-item {
+      display: flex; align-items: center; gap: 0.75rem;
+      padding: 0.65rem 0.75rem;
+      background: rgba(255,255,255,0.03); border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+    .appt-time {
+      font-family: var(--mono); font-size: 0.82rem;
+      font-weight: 700; color: var(--primary); min-width: 50px;
+    }
+    .appt-name { font-size: 0.82rem; font-weight: 600; }
+    .appt-dept { font-size: 0.68rem; color: var(--muted); }
+    .appt-status { margin-left: auto; font-size: 0.65rem; padding: 2px 8px; border-radius: 4px; }
+    .ast-soon { background: rgba(245,158,11,0.15); color: var(--amber); border: 1px solid rgba(245,158,11,0.3); }
+    .ast-ok   { background: rgba(16,185,129,0.15); color: var(--green); border: 1px solid rgba(16,185,129,0.3); }
+    .wellness-list { display: flex; flex-direction: column; gap: 0.5rem; font-size: 0.82rem; color: var(--muted); line-height: 1.6; }
+    @media (max-width: 900px) { .companion-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+
+  <!-- NAV -->
+  <nav class="nav">
+    <div class="nav-brand">
+      <div class="nav-logo-icon">🏥</div>
+      <div>
+        <div class="nav-logo-text">MediNexus</div>
+        <div class="nav-tagline">CareGuide — Patient Companion</div>
+      </div>
+    </div>
+    <ul class="nav-links">
+      <li><a href="index.html">Home</a></li>
+      <li><a href="dashboard.html">Command Center</a></li>
+      <li><a href="patients.html">Patients</a></li>
+      <li><a href="energy.html">Energy</a></li>
+      <li><a href="companion.html" class="active">CareGuide</a></li>
+    </ul>
+    <div class="nav-right">
+      <div class="live-badge" style="background:rgba(139,92,246,0.1);border-color:rgba(139,92,246,0.3);color:var(--purple);">
+        <div class="live-dot" style="background:var(--purple);"></div>GPT ACTIVE
+      </div>
+      <div class="nav-time" id="clock">--:--:--</div>
+    </div>
+  </nav>
+
+  <!-- MAIN -->
+  <div class="companion-wrap">
+    <div class="companion-grid">
+
+      <!-- ===== CHAT PANEL ===== -->
+      <div class="chat-card">
+
+        <!-- Header -->
+        <div class="chat-top">
+          <div class="ai-avatar">👤</div>
+          <div>
+            <div class="ai-name">CareGuide AI</div>
+            <div class="ai-desc">Multilingual hospital companion · Powered by Groq Llama3 · 24/7</div>
+          </div>
+          <div class="ai-badge">
+            <span class="gpt-pill">⚡ Groq · Llama3</span>
+            <span class="cur-lang" id="cur-lang">🇮🇳 English</span>
+          </div>
+        </div>
+
+        <!-- Language selector -->
+        <div class="lang-strip">
+          <span class="lang-label">Language:</span>
+          <button class="lang-btn active" onclick="setLang('en','🇮🇳 English',this)">English</button>
+          <button class="lang-btn" onclick="setLang('hi','🇮🇳 हिंदी',this)">हिंदी</button>
+          <button class="lang-btn" onclick="setLang('ta','🇮🇳 தமிழ்',this)">தமிழ்</button>
+          <button class="lang-btn" onclick="setLang('te','🇮🇳 తెలుగు',this)">తెలుగు</button>
+        </div>
+
+        <!-- Messages -->
+        <div class="chat-msgs" id="chat-msgs"></div>
+
+        <!-- Quick suggestions -->
+        <div class="quick-btns" id="quick-btns">
+          <button class="quick-btn" onclick="quickAsk(this)">📍 How to reach Radiology?</button>
+          <button class="quick-btn" onclick="quickAsk(this)">💊 My medication schedule</button>
+          <button class="quick-btn" onclick="quickAsk(this)">🕐 Next appointment?</button>
+          <button class="quick-btn" onclick="quickAsk(this)">🍽️ Food &amp; dietary info</button>
+          <button class="quick-btn" onclick="quickAsk(this)">📞 Call a nurse</button>
+          <button class="quick-btn" onclick="quickAsk(this)">🚽 Bathroom location</button>
+        </div>
+
+        <!-- Input -->
+        <div class="chat-bottom">
+          <textarea
+            id="chat-input"
+            class="chat-inp"
+            placeholder="Type your question... (English, हिंदी, தமிழ், తెలుగు)"
+            rows="1"
+            onkeydown="handleKey(event)"
+          ></textarea>
+          <button class="send-btn" id="send-btn" onclick="sendMsg()" title="Send">➤</button>
+        </div>
+      </div>
+
+      <!-- ===== RIGHT PANEL ===== -->
+      <div class="right-col">
+
+        <!-- Wayfinding -->
+        <div class="info-card">
+          <div class="info-header">📍 Hospital Wayfinding</div>
+          <div class="info-body">
+            <div class="wayfinding-grid">
+              <div class="wf-item" onclick="askWayfinding('Emergency')">
+                <div class="wf-icon">🚨</div>
+                <div class="wf-name">Emergency</div>
+                <div class="wf-floor">Ground Floor</div>
+              </div>
+              <div class="wf-item" onclick="askWayfinding('Radiology')">
+                <div class="wf-icon">🔬</div>
+                <div class="wf-name">Radiology</div>
+                <div class="wf-floor">2nd Floor, Wing A</div>
+              </div>
+              <div class="wf-item" onclick="askWayfinding('Pharmacy')">
+                <div class="wf-icon">💊</div>
+                <div class="wf-name">Pharmacy</div>
+                <div class="wf-floor">Ground Floor</div>
+              </div>
+              <div class="wf-item" onclick="askWayfinding('Blood Bank')">
+                <div class="wf-icon">🩸</div>
+                <div class="wf-name">Blood Bank</div>
+                <div class="wf-floor">1st Floor, Wing B</div>
+              </div>
+              <div class="wf-item" onclick="askWayfinding('ICU')">
+                <div class="wf-icon">🏥</div>
+                <div class="wf-name">ICU</div>
+                <div class="wf-floor">3rd Floor</div>
+              </div>
+              <div class="wf-item" onclick="askWayfinding('Canteen')">
+                <div class="wf-icon">🍽️</div>
+                <div class="wf-name">Canteen</div>
+                <div class="wf-floor">Ground Floor</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Appointments -->
+        <div class="info-card">
+          <div class="info-header">📅 Today's Appointments</div>
+          <div class="info-body">
+            <div class="appt-list">
+              <div class="appt-item">
+                <div class="appt-time">10:30</div>
+                <div>
+                  <div class="appt-name">Dr. Patel</div>
+                  <div class="appt-dept">Cardiology · Room 205</div>
+                </div>
+                <span class="appt-status ast-ok">Done ✓</span>
+              </div>
+              <div class="appt-item">
+                <div class="appt-time">14:00</div>
+                <div>
+                  <div class="appt-name">Blood Test</div>
+                  <div class="appt-dept">Lab · 1st Floor</div>
+                </div>
+                <span class="appt-status ast-soon">Soon ⏰</span>
+              </div>
+              <div class="appt-item">
+                <div class="appt-time">16:30</div>
+                <div>
+                  <div class="appt-name">Physiotherapy</div>
+                  <div class="appt-dept">Rehab · Ground Floor</div>
+                </div>
+                <span class="appt-status ast-ok">Scheduled</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Wellness -->
+        <div class="info-card">
+          <div class="info-header">💚 Daily Wellness</div>
+          <div class="info-body">
+            <div class="wellness-list">
+              <div>💧 Drink 8 glasses of water today</div>
+              <div>🚶 Short walk after 14:00 lunch</div>
+              <div>😴 Rest period: 13:00 – 14:00</div>
+              <div>💊 Next medication: <span style="color:var(--amber);font-weight:600;">14:30</span></div>
+              <div>📞 Nurse call: press bedside button</div>
+            </div>
+          </div>
+        </div>
+
+      </div><!-- end right-col -->
+    </div>
+  </div>
+
+  <script src="js/simulation.js"></script>
+  <script>
+    // =============================================
+    //   GROQ API CONFIG  (Llama 3 — CORS-friendly)
+    // =============================================
+    const OPENAI_KEY = 'YOUR_GROQ_API_KEY_HERE';
+    const OPENAI_URL = 'https://api.groq.com/openai/v1/chat/completions';
+    const GPT_MODEL  = 'llama3-8b-8192';
+
+    // Active language ('en' | 'hi' | 'ta' | 'te')
+    let activeLang = 'en';
+
+    // Rolling conversation history (max last 20 turns to save tokens)
+    let history = [];
+
+    // =============================================
+    //   SYSTEM PROMPT  — hospital context + rules
+    // =============================================
+    const SYSTEM_PROMPT = `You are CareGuide, a warm, compassionate AI patient companion for MediNexus Hospital. Your role is to assist admitted patients with:
+
+🏥 Hospital navigation & department directions
+💊 Medication schedules and reminders
+📅 Appointment information
+🍽️ Dietary guidance and canteen menu
+📞 Nurse/staff requests
+🚽 Locating facilities (restrooms, canteen, pharmacy)
+💚 General wellness tips and emotional support
+
+== HOSPITAL LAYOUT ==
+Ground Floor: Emergency, Pharmacy, Canteen, Restrooms
+1st Floor: Blood Bank (Wing B), Laboratory, General Wards (G-01 to G-07)
+2nd Floor: Radiology/X-Ray (Wing A), Cardiac Ward (C-01, C-02)
+3rd Floor: ICU (Beds 1-4), Physiotherapy / Rehab Centre
+
+== PATIENT DATA ==
+Today's Appointments:
+  - 10:30 → Dr. Patel, Cardiology, Room 205 [COMPLETED]
+  - 14:00 → Blood Test, 1st Floor Lab [UPCOMING]
+  - 16:30 → Physiotherapy, Ground Floor [SCHEDULED]
+Medications: Metformin 500mg (after breakfast 8:00), Amlodipine 5mg (after lunch 13:00), Aspirin 75mg (after dinner 20:00). Next dose: 14:30.
+Today's Menu: Breakfast - Idli, Sambar, Chutney | Lunch - Rice, Dal, Vegetables (low-sodium/diabetic diet) | Dinner - Roti, Paneer Curry.
+
+== LANGUAGE RULES (CRITICAL) ==
+- Detect the language of the user's message automatically.
+- If user writes in Hindi → respond FULLY in Hindi (हिंदी).
+- If user writes in Tamil → respond FULLY in Tamil (தமிழ்).
+- If user writes in Telugu → respond FULLY in Telugu (తెలుగు).
+- Otherwise → respond in clear simple English.
+- NEVER mix languages in a single response.
+
+== STYLE ==
+- Warm, friendly, concise (3–5 sentences max unless giving directions).
+- Use relevant emojis occasionally (not excessively).
+- NEVER give medical diagnoses. For clinical questions say: "Please discuss this with your doctor."
+- If a request is outside your scope, politely redirect to nursing staff.`;
+
+    // =============================================
+    //   HELPERS
+    // =============================================
+    function nowTime() {
+      return new Date().toLocaleTimeString('en-IN', { hour:'2-digit', minute:'2-digit', hour12:false });
+    }
+
+    function addMsg(text, isUser = false, isError = false) {
+      const container = document.getElementById('chat-msgs');
+      const wrapper   = document.createElement('div');
+      wrapper.className = 'msg';
+
+      if (isUser) {
+        wrapper.innerHTML = `
+          <div class="msg-user">
+            <div class="bubble bubble-u">
+              ${escHtml(text)}
+              <div class="msg-time">${nowTime()}</div>
+            </div>
+          </div>`;
+      } else {
+        wrapper.innerHTML = `
+          <div class="msg-ai">
+            <div class="msg-avatar-sm">👤</div>
+            <div class="bubble bubble-a ${isError ? 'bubble-error' : ''}">
+              <div class="al">
+                CareGuide AI
+                <span class="model-tag">Groq · Llama3</span>
+              </div>
+              ${text.replace(/\n/g, '<br/>')}
+              <div class="msg-time">${nowTime()}</div>
+            </div>
+          </div>`;
+      }
+
+      container.appendChild(wrapper);
+      container.scrollTop = container.scrollHeight;
+    }
+
+    function escHtml(str) {
+      return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+
+    function showTyping() {
+      const container = document.getElementById('chat-msgs');
+      const el = document.createElement('div');
+      el.className = 'msg';
+      el.id = 'typing-bubble';
+      el.innerHTML = `
+        <div class="msg-ai">
+          <div class="msg-avatar-sm">👤</div>
+          <div class="bubble bubble-a">
+            <div class="al">CareGuide AI <span class="model-tag">GPT-3.5</span></div>
+            <div class="typing-ind">
+              <div class="typing-dots">
+                <div class="td"></div><div class="td"></div><div class="td"></div>
+              </div>
+              <span style="font-size:0.75rem;color:var(--muted);">AI thinking…</span>
+            </div>
+          </div>
+        </div>`;
+      container.appendChild(el);
+      container.scrollTop = container.scrollHeight;
+      return el;
+    }
+
+    function removeTyping() {
+      const el = document.getElementById('typing-bubble');
+      if (el) el.remove();
+    }
+
+    function setInputBusy(busy) {
+      const inp = document.getElementById('chat-input');
+      const btn = document.getElementById('send-btn');
+      inp.disabled = busy;
+      btn.disabled = busy;
+      btn.style.opacity = busy ? '0.4' : '1';
+    }
+
+    // =============================================
+    //   OPENAI CALL
+    // =============================================
+    async function callGPT(userText) {
+      // Push user turn
+      history.push({ role: 'user', content: userText });
+
+      // Trim to last 20 messages to save tokens
+      if (history.length > 20) history = history.slice(-20);
+
+      const payload = {
+        model: GPT_MODEL,
+        messages: [
+          { role: 'system', content: SYSTEM_PROMPT },
+          ...history
+        ],
+        max_tokens: 350,
+        temperature: 0.72,
+      };
+
+      const res = await fetch(OPENAI_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${OPENAI_KEY}`,
+        },
+        body: JSON.stringify(payload),
+      });
+
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        throw new Error(errJson?.error?.message || `HTTP ${res.status}`);
+      }
+
+      const data  = await res.json();
+      const reply = data.choices[0].message.content.trim();
+
+      // Push assistant turn
+      history.push({ role: 'assistant', content: reply });
+
+      return reply;
+    }
+
+    // =============================================
+    //   SEND MESSAGE
+    // =============================================
+    async function sendMsg() {
+      const inp  = document.getElementById('chat-input');
+      const text = inp.value.trim();
+      if (!text || inp.disabled) return;
+
+      inp.value = '';
+      setInputBusy(true);
+      addMsg(text, true);
+      const typingEl = showTyping();
+
+      try {
+        const reply = await callGPT(text);
+        removeTyping();
+        addMsg(reply);
+      } catch (err) {
+        removeTyping();
+        const fallback = {
+          en: `⚠️ I'm having trouble reaching the AI right now.\n\nFor immediate help, please press your nurse call button or dial the front desk.\n\n(${err.message})`,
+          hi: `⚠️ अभी AI से जुड़ने में समस्या है। नर्स बटन दबाएं या फ्रंट-डेस्क पर कॉल करें।\n\n(${err.message})`,
+          ta: `⚠️ இப்போது AI-உடன் இணைப்பில் சிக்கல். நர்ஸ் பட்டனை அழுத்தவும்.\n\n(${err.message})`,
+          te: `⚠️ AI కనెక్ట్ కావడంలో సమస్య. నర్స్ బటన్ నొక్కండి.\n\n(${err.message})`,
+        };
+        addMsg(fallback[activeLang] || fallback.en, false, true);
+        console.error('OpenAI error:', err);
+      } finally {
+        setInputBusy(false);
+        inp.focus();
+      }
+    }
+    window.sendMsg = sendMsg;
+
+    // =============================================
+    //   KEYBOARD  (Enter = send, Shift+Enter = newline)
+    // =============================================
+    function handleKey(e) {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        sendMsg();
+      }
+    }
+    window.handleKey = handleKey;
+
+    // =============================================
+    //   QUICK-ASK CHIPS
+    // =============================================
+    function quickAsk(btn) {
+      const inp = document.getElementById('chat-input');
+      // Strip leading emoji + space
+      inp.value = btn.textContent.replace(/^\S+\s*/, '').trim();
+      sendMsg();
+    }
+    window.quickAsk = quickAsk;
+
+    // =============================================
+    //   WAYFINDING TILES
+    // =============================================
+    function askWayfinding(dept) {
+      const phrases = {
+        en: `How do I get to ${dept} from my room?`,
+        hi: `मैं अपने कमरे से ${dept} कैसे जाऊं?`,
+        ta: `என் அறையிலிருந்து ${dept} எப்படி செல்வது?`,
+        te: `నా గదినుండి ${dept} ఎలా వెళ్ళాలి?`,
+      };
+      document.getElementById('chat-input').value = phrases[activeLang] || phrases.en;
+      sendMsg();
+    }
+    window.askWayfinding = askWayfinding;
+
+    // =============================================
+    //   LANGUAGE SWITCHER
+    // =============================================
+    function setLang(code, label, btn) {
+      activeLang = code;
+      document.querySelectorAll('.lang-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('cur-lang').textContent = label;
+
+      // Quick-chip labels per language
+      const chips = {
+        en: ['📍 How to reach Radiology?','💊 My medication schedule','🕐 Next appointment?','🍽️ Food & dietary info','📞 Call a nurse','🚽 Bathroom location'],
+        hi: ['📍 Radiology कैसे जाएं?','💊 मेरी दवाइयां','🕐 अगली अपॉइंटमेंट?','🍽️ खाने की जानकारी','📞 नर्स को बुलाएं','🚽 शौचालय कहां है?'],
+        ta: ['📍 Radiology எப்படி செல்வது?','💊 என் மருந்துகள்','🕐 அடுத்த சந்திப்பு?','🍽️ உணவு தகவல்','📞 நர்ஸை அழைக்கவும்','🚽 கழிவறை எங்கே?'],
+        te: ['📍 Radiology ఎలా వెళ్ళాలి?','💊 నా మందులు','🕐 తదుపరి అపాయింట్మెంట్?','🍽️ ఆహారం సమాచారం','📞 నర్సును పిలవండి','🚽 బాత్రూమ్ ఎక్కడ?'],
+      };
+
+      document.getElementById('quick-btns').innerHTML =
+        (chips[code] || chips.en)
+          .map(c => `<button class="quick-btn" onclick="quickAsk(this)">${c}</button>`)
+          .join('');
+
+      // Inject a system-level note so GPT knows the selected language
+      history.push({ role: 'system', content: `The patient has switched to ${label.replace(/[^\w\s]/gi,'').trim()}. Please respond in that language for all future messages.` });
+    }
+    window.setLang = setLang;
+
+    // =============================================
+    //   INITIAL GREETING  (real GPT call)
+    // =============================================
+    (async () => {
+      const typingEl = showTyping();
+      try {
+        const greeting = await callGPT('Greet the patient warmly in English, introduce yourself as CareGuide, and briefly mention what you can help with. Keep it to 3 sentences.');
+        removeTyping();
+        addMsg(greeting);
+      } catch {
+        removeTyping();
+        addMsg("👋 Hello! I'm CareGuide, your AI hospital companion powered by GPT. I'm here 24/7 to help you with navigation, medications, appointments, dietary info, and anything else you need. How can I help you today? 😊");
+      }
+    })();
+  </script>
+</body>
+</html>
